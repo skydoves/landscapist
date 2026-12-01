@@ -334,7 +334,7 @@ private fun CoilImage(
     remember(recomposeKey, imageOptions) { (request.sizeResolver) as? Constrainable }
 
   ImageLoad(
-    recomposeKey = recomposeKey.value,
+    recomposeKey = recomposeKey.value.loadKey(imageOptions),
     constrainable = constrainable,
     executeImageRequest = {
       channelFlow {
@@ -444,3 +444,20 @@ internal fun ContentScale.toCoilScale(): Scale = when (this) {
   ContentScale.Fit, ContentScale.Inside -> Scale.FIT
   else -> Scale.FILL
 }
+
+/**
+ * The key a load runs under: the request, plus the decode scale [withConstraints] derives from
+ * [ImageOptions.contentScale] when the request leaves it unset.
+ *
+ * `ImageLoad` restarts only when its key or the loading options change, and treats `contentScale`
+ * as rendering-only. Once the decode scale follows `contentScale`, switching between
+ * [ContentScale.Fit] and [ContentScale.Crop] has to decode again, or the crop keeps upscaling a
+ * fit-decoded bitmap. Changes that keep the decode scale, and a scale set on the request, keep the
+ * running load.
+ */
+private data class CoilLoadKey(val request: ImageRequest, val derivedScale: Scale?)
+
+private fun ImageRequest.loadKey(imageOptions: ImageOptions): CoilLoadKey = CoilLoadKey(
+  request = this,
+  derivedScale = if (defined.scale == null) imageOptions.contentScale.toCoilScale() else null,
+)
